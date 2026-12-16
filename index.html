@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="es-CO" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0A0A0A" id="meta-theme-color">
+  <meta name="description" content="Mis finanzas — Gestión financiera offline instalable">
+
+  <!-- Ciberseguridad: Política de Seguridad de Contenido (CSP) -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://cdn.jsdelivr.net https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; img-src 'self' data: blob:; connect-src 'self' https://www.googleapis.com https://accounts.google.com https://cdn.jsdelivr.net; frame-src https://accounts.google.com;">
+
+  <title>Mis finanzas</title>
+
+  <link rel="manifest" href="./manifest.json">
+  <link rel="icon" type="image/png" href="./assets/logo.png">
+  <link rel="apple-touch-icon" href="./assets/icon-192.png">
+  <link rel="stylesheet" href="./css/styles.css?v=2.0">
+</head>
+<body>
+
+  <!-- 1. PANTALLA DE CARGA INICIAL (SPLASH SCREEN) -->
+  <div id="splash-screen" class="splash-screen" aria-live="polite">
+    <div class="splash-content">
+      <img src="./assets/logo.png" alt="Logo DLA Finanzas" class="splash-logo">
+      <h1 class="splash-title">Mis finanzas</h1>
+      <p id="splash-status" class="splash-subtitle">Cargando bóveda financiera local...</p>
+    </div>
+  </div>
+
+  <!-- 1B. PANTALLA DE BLOQUEO POR PIN DE 4 CARACTERES (v2.0) -->
+  <div id="pin-lock-screen" class="pin-lock-screen hidden" role="dialog" aria-modal="true" aria-labelledby="pin-lock-title">
+    <div class="pin-box">
+      <img src="./assets/logo.png" alt="Logo DLA Finanzas" class="pin-logo">
+      <h2 id="pin-lock-title" class="pin-title">Acceso Protegido</h2>
+      <p class="helper-text">Ingresa tu PIN de 4 caracteres para desbloquear Mis finanzas</p>
+
+      <form id="form-unlock-pin" novalidate>
+        <input
+          type="password"
+          id="unlock-pin-input"
+          class="pin-input"
+          maxlength="4"
+          minlength="4"
+          placeholder="••••"
+          autocomplete="off"
+          required>
+        <p id="unlock-pin-error" class="form-error hidden" role="alert"></p>
+        <button type="submit" class="btn-primary btn-block">Desbloquear</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. ENCABEZADO EXCLUSIVO PARA IMPRESIÓN Y EXPORTACIÓN PDF -->
+  <header class="print-header" aria-hidden="true">
+    <img src="./assets/logo.png" alt="Logo Corporativo DLA Finanzas" class="print-logo">
+    <div class="print-header-text">
+      <h2>Mis finanzas — Reporte Financiero</h2>
+      <p id="print-date">Generado el: --</p>
+      <p id="print-filter-summary">Período consultado: --</p>
+    </div>
+  </header>
+
+  <!-- 3. BARRA SUPERIOR FIJA DE LA APLICACIÓN -->
+  <header class="app-header">
+    <div class="brand-container">
+      <img src="./assets/logo.png" alt="Logo Mis finanzas" class="header-logo">
+      <div>
+        <h1 class="app-title">Mis finanzas</h1>
+        <span class="app-badge" id="offline-indicator">Local Activo</span>
+      </div>
+    </div>
+
+    <div class="header-actions">
+      <button type="button" id="btn-install-pwa" class="btn-icon hidden" title="Instalar aplicación">
+        📲
+      </button>
+      <button type="button" id="btn-lock-app" class="btn-icon hidden" aria-label="Bloquear pantalla ahora" title="Bloquear con PIN">
+        🔒
+      </button>
+      <button type="button" id="btn-theme-toggle" class="btn-icon" aria-label="Cambiar tema claro u oscuro" title="Cambiar tema">
+        ☀️
+      </button>
+    </div>
+  </header>
+
+  <!-- 4. CONTENEDOR PRINCIPAL DE VISTAS -->
+  <main class="app-main">
+
+    <!-- VISTA 1: PANEL PRINCIPAL (DASHBOARD) -->
+    <section id="view-dashboard" class="app-view active" aria-labelledby="heading-dashboard">
+      <div class="section-header">
+        <h2 id="heading-dashboard">Resumen Patrimonial</h2>
+        <span class="period-chip" id="current-month-label">Mes actual</span>
+      </div>
+
+      <div class="card card-highlight">
+        <span class="card-label">Saldo Disponible en Cuentas</span>
+        <p class="card-amount-xl" id="dash-total-balance">$ 0,00</p>
+        <div class="card-row-split">
+          <div>
+            <span class="sub-label">Patrimonio Neto (Saldo - Deudas)</span>
+            <strong id="dash-net-worth">$ 0,00</strong>
+          </div>
+          <div class="text-right">
+            <span class="sub-label">Productos Activos</span>
+            <strong id="dash-products-count">0</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2-cols">
+        <div class="card">
+          <span class="card-label text-success">Ingresos del Mes</span>
+          <p class="card-amount" id="dash-month-income">$ 0,00</p>
+        </div>
+        <div class="card">
+          <span class="card-label text-danger">Gastos del Mes</span>
+          <p class="card-amount" id="dash-month-expense">$ 0,00</p>
+        </div>
+      </div>
+
+      <!-- Deuda Total y Alertas a 7 días -->
+      <div class="card">
+        <div class="card-header-inline">
+          <span class="card-label">Deuda Total (Tarjetas + Créditos)</span>
+          <strong class="text-warning" id="dash-total-debt">$ 0,00</strong>
+        </div>
+
+        <div class="alerts-section">
+          <div class="alerts-header">
+            <span class="sub-label">🔔 Alertas próximos 7 días</span>
+            <span id="dash-alerts-count" class="badge-tag">0</span>
+          </div>
+          <div id="dash-alerts-list" class="alerts-stack"></div>
+        </div>
+      </div>
+
+      <!-- Control de Presupuestos Mensuales por Categoría (v2.0) -->
+      <div class="card">
+        <div class="card-header-inline">
+          <span class="card-label">🎯 Presupuestos Mensuales por Categoría</span>
+          <span id="dash-budgets-count" class="badge-tag">0 activos</span>
+        </div>
+        <div id="dash-budgets-list" class="budgets-stack"></div>
+      </div>
+    </section>
+
+    <!-- VISTA 2: PRODUCTOS Y CATEGORÍAS -->
+    <section id="view-products" class="app-view" aria-labelledby="heading-products">
+      <div class="section-header">
+        <h2 id="heading-products">Productos y Categorías</h2>
+      </div>
+
+      <div class="sub-tabs" role="tablist" aria-label="Secciones de productos">
+        <button type="button" class="sub-tab active" data-subtab="panel-accounts">Cuentas</button>
+        <button type="button" class="sub-tab" data-subtab="panel-cards">Tarjetas</button>
+        <button type="button" class="sub-tab" data-subtab="panel-loans">Créditos</button>
+        <button type="button" class="sub-tab" data-subtab="panel-categories">Categorías</button>
+      </div>
+
+      <div id="panel-accounts" class="sub-panel active">
+        <div class="panel-toolbar">
+          <p class="helper-text">Efectivo, caja menor y cuentas bancarias.</p>
+          <button type="button" id="btn-new-account" class="btn-primary btn-sm">+ Nueva Cuenta</button>
+        </div>
+        <div id="accounts-list" class="items-stack"></div>
+      </div>
+
+      <div id="panel-cards" class="sub-panel">
+        <div class="panel-toolbar">
+          <p class="helper-text">Control de cupos, corte, pago y tasa mensual.</p>
+          <button type="button" id="btn-new-card" class="btn-primary btn-sm">+ Nueva Tarjeta</button>
+        </div>
+        <div id="cards-list" class="items-stack"></div>
+      </div>
+
+      <div id="panel-loans" class="sub-panel">
+        <div class="panel-toolbar">
+          <p class="helper-text">Seguimiento de cuotas pagadas y saldo pendiente.</p>
+          <button type="button" id="btn-new-loan" class="btn-primary btn-sm">+ Nuevo Crédito</button>
+        </div>
+        <div id="loans-list" class="items-stack"></div>
+      </div>
+
+      <div id="panel-categories" class="sub-panel">
+        <div class="panel-toolbar">
+          <p class="helper-text">Categorías, etiquetas y topes de presupuesto mensual.</p>
+          <button type="button" id="btn-new-category" class="btn-primary btn-sm">+ Nueva Categoría</button>
+        </div>
+        <div id="categories-list" class="items-stack"></div>
+      </div>
+    </section>
+
+    <!-- VISTA 3: MOVIMIENTOS Y TRANSFERENCIAS (CON EDICIÓN v2.0) -->
+    <section id="view-transactions" class="app-view" aria-labelledby="heading-transactions">
+      <div class="section-header">
+        <h2 id="heading-transactions">Movimientos y Abonos</h2>
+      </div>
+
+      <div class="quick-tx-grid">
+        <button type="button" class="btn-tx-action btn-tx-income" data-open-tx="income">
+          <span>＋ Ingreso</span>
+        </button>
+        <button type="button" class="btn-tx-action btn-tx-expense" data-open-tx="expense">
+          <span>－ Gasto</span>
+        </button>
+        <button type="button" class="btn-tx-action btn-tx-transfer" data-open-tx="transfer">
+          <span>⇄ Transferir / Abonar</span>
+        </button>
+      </div>
+
+      <div class="filter-pills" role="tablist" aria-label="Filtrar movimientos por tipo">
+        <button type="button" class="filter-pill active" data-tx-filter="all">Todos</button>
+        <button type="button" class="filter-pill" data-tx-filter="income">Ingresos</button>
+        <button type="button" class="filter-pill" data-tx-filter="expense">Gastos</button>
+        <button type="button" class="filter-pill" data-tx-filter="transfer">Transferencias</button>
+      </div>
+
+      <div id="transactions-list" class="items-stack"></div>
+    </section>
+
+    <!-- VISTA 4: REPORTES, GRÁFICOS Y EXPORTACIÓN CSV / PDF -->
+    <section id="view-reports" class="app-view" aria-labelledby="heading-reports">
+      <div class="section-header no-print">
+        <h2 id="heading-reports">Reportes y Análisis</h2>
+        <span class="period-chip" id="rep-tx-count">0 registros</span>
+      </div>
+
+      <p id="reports-diagnostic-msg" class="form-error hidden no-print" role="alert"></p>
+
+      <div class="card no-print">
+        <div class="card-header-inline">
+          <h3>Filtros de Consulta</h3>
+          <div class="header-actions">
+            <button type="button" id="btn-all-dates" class="btn-secondary btn-sm">Ver todos</button>
+            <button type="button" id="btn-reset-filters" class="btn-secondary btn-sm">Mes actual</button>
+          </div>
+        </div>
+
+        <div class="grid-2-cols">
+          <div class="form-group">
+            <label for="filter-date-from">Desde</label>
+            <input type="date" id="filter-date-from">
+          </div>
+          <div class="form-group">
+            <label for="filter-date-to">Hasta</label>
+            <input type="date" id="filter-date-to">
+          </div>
+        </div>
+
+        <div class="grid-2-cols">
+          <div class="form-group">
+            <label for="filter-product">Cuenta / Producto</label>
+            <select id="filter-product">
+              <option value="all">Todos los productos</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="filter-category">Categoría</label>
+            <select id="filter-category">
+              <option value="all">Todas las categorías</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="button-group">
+          <button type="button" id="btn-export-csv" class="btn-secondary">
+            📊 Exportar a CSV / Excel
+          </button>
+          <button type="button" id="btn-export-pdf" class="btn-primary">
+            🖨️ Reporte PDF / Imprimir
+          </button>
+        </div>
+      </div>
+
+      <div class="grid-3-cols">
+        <div class="card">
+          <span class="card-label text-success">Ingresos Filtrados</span>
+          <p class="card-amount" id="rep-total-income">$ 0,00</p>
+        </div>
+        <div class="card">
+          <span class="card-label text-danger">Gastos Filtrados</span>
+          <p class="card-amount" id="rep-total-expense">$ 0,00</p>
+        </div>
+        <div class="card">
+          <span class="card-label">Balance del Período</span>
+          <p class="card-amount text-gold" id="rep-net-period">$ 0,00</p>
+        </div>
+      </div>
+
+      <div class="grid-charts">
+        <div class="card">
+          <h3>Gastos por Categoría</h3>
+          <p id="chart-cat-empty" class="helper-text hidden"></p>
+          <div class="chart-container">
+            <canvas id="chart-categories"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Comparativa Últimos 6 Meses</h3>
+          <p id="chart-month-empty" class="helper-text hidden"></p>
+          <div class="chart-container">
+            <canvas id="chart-monthly"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Detalle de Movimientos del Período</h3>
+        <div class="table-responsive">
+          <table class="report-table">
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Tipo</th>
+                <th>Categoría</th>
+                <th>Producto</th>
+                <th class="text-right">Monto</th>
+              </tr>
+            </thead>
+            <tbody id="report-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISTA 5: AJUSTES, PIN DE SEGURIDAD, COPIA JSON Y GOOGLE DRIVE -->
+    <section id="view-settings" class="app-view" aria-labelledby="heading-settings">
+      <div class="section-header">
+        <h2 id="heading-settings">Ajustes y Seguridad</h2>
+      </div>
+
+      <!-- 1. Bloqueo con PIN de 4 Caracteres (v2.0) -->
+      <div class="card">
+        <div class="card-header-inline">
+          <h3>🔒 Seguridad con PIN (4 caracteres)</h3>
+          <span id="pin-status-badge" class="badge-tag">Desactivado</span>
+        </div>
+        <p class="helper-text">
+          Protege la apertura de la aplicación en tu celular o computador mediante un PIN cifrado localmente con SHA-256.
+        </p>
+
+        <form id="form-config-pin" novalidate>
+          <div id="pin-current-group" class="form-group hidden">
+            <label for="pin-current">PIN actual (requerido para cambiar o desactivar) *</label>
+            <input type="password" id="pin-current" maxlength="4" minlength="4" placeholder="Ingresa tus 4 caracteres actuales" autocomplete="off">
+          </div>
+
+          <div class="form-group">
+            <label for="pin-new" id="label-pin-new">Nuevo PIN de 4 caracteres *</label>
+            <input type="password" id="pin-new" maxlength="4" minlength="4" placeholder="Ej. 2580 o A7k9" autocomplete="off">
+          </div>
+
+          <div class="button-group">
+            <button type="submit" id="btn-save-pin" class="btn-primary btn-sm">
+              Activar PIN
+            </button>
+            <button type="button" id="btn-disable-pin" class="btn-danger-outline btn-sm hidden">
+              Desactivar PIN
+            </button>
+          </div>
+          <p id="pin-config-msg" class="helper-text"></p>
+        </form>
+      </div>
+
+      <!-- 2. Copia de Seguridad en Archivo JSON -->
+      <div class="card">
+        <h3>Copia de Seguridad en Archivo (.JSON)</h3>
+        <p class="helper-text">
+          Descarga todos tus productos, categorías, presupuestos y movimientos en un archivo seguro para guardarlo o compartirlo con Google Drive.
+        </p>
+        <p id="last-backup-label" class="sub-label">Último respaldo: Verificando...</p>
+
+        <input type="file" id="input-import-json" accept="application/json,.json" class="hidden">
+        <div class="button-group">
+          <button type="button" id="btn-export-json" class="btn-primary">
+            ⬇️ Exportar Respaldo JSON
+          </button>
+          <button type="button" id="btn-import-json" class="btn-secondary">
+            ⬆️ Restaurar desde JSON
+          </button>
+        </div>
+        <p id="local-backup-msg" class="helper-text"></p>
+      </div>
+
+      <!-- 3. Sincronización Directa con Google Drive API -->
+      <div class="card">
+        <h3>Sincronización Directa con Google Drive</h3>
+        <p class="helper-text">
+          Ingresa tu <strong>Client ID de OAuth 2.0</strong> de Google Cloud cuando alojes la app con HTTPS para subir y restaurar copias directamente en tu cuenta de Google.
+        </p>
+        <div class="form-group">
+          <label for="google-client-id">Google OAuth Client ID</label>
+          <input type="text" id="google-client-id" maxlength="180" placeholder="123456789-abc...apps.googleusercontent.com">
+        </div>
+        <div class="button-group">
+          <button type="button" id="btn-save-google-id" class="btn-secondary btn-sm">
+            Guardar Client ID
+          </button>
+          <button type="button" id="btn-drive-upload" class="btn-primary btn-sm">
+            ☁️ Subir Copia a Drive
+          </button>
+          <button type="button" id="btn-drive-restore" class="btn-secondary btn-sm">
+            🔄 Restaurar de Drive
+          </button>
+        </div>
+        <p id="drive-status-msg" class="helper-text"></p>
+      </div>
+
+      <!-- 4. Estado del Sistema -->
+      <div class="card">
+        <h3>Estado del Sistema Local</h3>
+        <ul class="status-list">
+          <li><strong>Versión PWA:</strong> <span>v2.0 (Offline + SHA-256)</span></li>
+          <li><strong>Base de datos:</strong> <span id="db-status-badge" class="text-success">Verificando...</span></li>
+          <li><strong>Ventana de alertas:</strong> <span>7 días de anticipación</span></li>
+          <li><strong>Formato de moneda:</strong> <span id="currency-sample">$ 0,00</span> (COP)</li>
+          <li><strong>Categorías activas:</strong> <span id="db-cat-count">0</span></li>
+          <li><strong>Movimientos guardados:</strong> <span id="db-tx-count">0</span></li>
+        </ul>
+      </div>
+
+      <!-- 5. Generador de Íconos Android -->
+      <div class="card">
+        <h3>Generador de Íconos Cuadrados para Android</h3>
+        <p class="helper-text">
+          Descarga los íconos cuadrados con fondo negro (192x192 y 512x512 píxeles) a partir de <code>assets/logo.png</code> y colócalos en tu carpeta <code>assets/</code> antes de publicar la app:
+        </p>
+        <canvas id="icon-canvas" class="hidden" width="512" height="512"></canvas>
+        <div class="button-group">
+          <button type="button" id="btn-gen-192" class="btn-primary">Descargar icon-192.png</button>
+          <button type="button" id="btn-gen-512" class="btn-secondary">Descargar icon-512.png</button>
+        </div>
+        <p id="icon-gen-msg" class="helper-text"></p>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 5. VENTANA MODAL REUTILIZABLE -->
+  <div id="modal-overlay" class="modal-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-title">Formulario</h3>
+        <button type="button" id="btn-close-modal" class="btn-close" aria-label="Cerrar ventana">✕</button>
+      </div>
+
+      <p id="modal-error" class="form-error hidden" role="alert"></p>
+
+      <!-- FORMULARIO 1: CUENTA -->
+      <form id="form-account" class="modal-form hidden" novalidate>
+        <input type="hidden" id="acc-id">
+        <div class="form-group">
+          <label for="acc-name">Nombre de la cuenta *</label>
+          <input type="text" id="acc-name" maxlength="80" placeholder="Ej. Bancolombia Ahorros o Caja Menor" required>
+        </div>
+        <div class="form-group">
+          <label for="acc-type">Tipo de cuenta *</label>
+          <select id="acc-type">
+            <option value="bank">Cuenta Bancaria / Ahorros</option>
+            <option value="cash">Efectivo / Caja</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="acc-initial-balance">Saldo inicial ($ COP) *</label>
+          <input type="number" id="acc-initial-balance" step="0.01" min="0" placeholder="0.00" required>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary btn-cancel-modal">Cancelar</button>
+          <button type="submit" class="btn-primary">Guardar Cuenta</button>
+        </div>
+      </form>
+
+      <!-- FORMULARIO 2: TARJETA DE CRÉDITO -->
+      <form id="form-card" class="modal-form hidden" novalidate>
+        <input type="hidden" id="card-id">
+        <div class="form-group">
+          <label for="card-name">Nombre de la tarjeta *</label>
+          <input type="text" id="card-name" maxlength="80" placeholder="Ej. Mastercard Empresarial" required>
+        </div>
+        <div class="grid-2-cols">
+          <div class="form-group">
+            <label for="card-limit">Cupo total ($ COP) *</label>
+            <input type="number" id="card-limit" step="0.01" min="1" placeholder="5000000.00" required>
+          </div>
+          <div class="form-group">
+            <label for="card-used">Deuda actual ($ COP)</label>
+            <input type="number" id="card-used" step="0.01" min="0" value="0" placeholder="0.00">
+          </div>
+        </div>
+        <div class="grid-2-cols">
+          <div class="form-group">
+            <label for="card-cutoff">Día de corte (1-31) *</label>
+            <input type="number" id="card-cutoff" min="1" max="31" placeholder="Ej. 15" required>
+          </div>
+          <div class="form-group">
+            <label for="card-due">Día límite pago (1-31) *</label>
+            <input type="number" id="card-due" min="1" max="31" placeholder="Ej. 30" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="card-interest">Tasa de interés mensual opcional (%)</label>
+          <input type="number" id="card-interest" step="0.01" min="0" max="100" value="0" placeholder="0.00 (deja 0 si es sin interés)">
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary btn-cancel-modal">Cancelar</button>
+          <button type="submit" class="btn-primary">Guardar Tarjeta</button>
+        </div>
+      </form>
+
+      <!-- FORMULARIO 3: CRÉDITO / PRÉSTAMO -->
+      <form id="form-loan" class="modal-form hidden" novalidate>
+        <input type="hidden" id="loan-id">
+        <div class="form-group">
+          <label for="loan-name">Nombre del crédito o préstamo *</label>
+          <input type="text" id="loan-name" maxlength="80" placeholder="Ej. Crédito Capital de Trabajo" required>
+        </div>
+        <div class="grid-2-cols">
+          <div class="form-group">
+            <label for="loan-total">Monto prestado ($) *</label>
+            <input type="number" id="loan-total" step="0.01" min="1" placeholder="10000000.00" required>
+          </div>
+          <div class="form-group">
+            <label for="loan-installment-val">Valor cuota mensual ($) *</label>
+            <input type="number" id="loan-installment-val" step="0.01" min="1" placeholder="450000.00" required>
+          </div>
+        </div>
+        <div class="grid-2-cols">
+          <div class="form-group">
+            <label for="loan-total-inst">Total de cuotas *</label>
+            <input type="number" id="loan-total-inst" step="1" min="1" placeholder="Ej. 24" required>
+          </div>
+          <div class="form-group">
+            <label for="loan-paid-inst">Cuotas ya pagadas</label>
+            <input type="number" id="loan-paid-inst" step="1" min="0" value="0" placeholder="0">
+          </div>
+        </div>
+        <div class="grid-2-cols">
+          <div class="form-group">
+            <label for="loan-remaining">Saldo pendiente ($) *</label>
+            <input type="number" id="loan-remaining" step="0.01" min="0" placeholder="10000000.00" required>
+          </div>
+          <div class="form-group">
+            <label for="loan-due">Día de pago (1-31) *</label>
+            <input type="number" id="loan-due" min="1" max="31" placeholder="Ej. 10" required>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary btn-cancel-modal">Cancelar</button>
+          <button type="submit" class="btn-primary">Guardar Crédito</button>
+        </div>
+      </form>
+
+      <!-- FORMULARIO 4: CATEGORÍA Y PRESUPUESTO MENSUAL (v2.0) -->
+      <form id="form-category" class="modal-form hidden" novalidate>
+        <input type="hidden" id="cat-id">
+        <div class="form-group">
+          <label for="cat-name">Nombre de la categoría *</label>
+          <input type="text" id="cat-name" maxlength="60" placeholder="Ej. Marketing y Publicidad" required>
+        </div>
+        <div class="grid-2-cols">
+          <div class="form-group">
+            <label for="cat-type">Tipo *</label>
+            <select id="cat-type">
+              <option value="expense">Gasto</option>
+              <option value="income">Ingreso</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="cat-color">Color identificador *</label>
+            <input type="color" id="cat-color" value="#D4AF37" class="input-color">
+          </div>
+        </div>
+        <div id="cat-budget-group" class="form-group">
+          <label for="cat-budget">Tope de presupuesto mensual ($ COP, 0 = sin límite)</label>
+          <input type="number" id="cat-budget" step="0.01" min="0" value="0" placeholder="Ej. 800000.00">
+        </div>
+        <div class="form-group">
+          <label for="cat-subs">Subcategorías (separadas por comas)</label>
+          <input type="text" id="cat-subs" maxlength="220" placeholder="Ej. Redes Sociales, Diseño, Dominio Web">
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary btn-cancel-modal">Cancelar</button>
+          <button type="submit" class="btn-primary">Guardar Categoría</button>
+        </div>
+      </form>
+
+      <!-- FORMULARIO 5: CREAR O EDITAR MOVIMIENTO / TRANSFERENCIA (v2.0) -->
+      <form id="form-transaction" class="modal-form hidden" novalidate>
+        <input type="hidden" id="tx-id">
+        <div class="grid-2-cols">
+          <div class="form-group">
+            <label for="tx-type">Tipo de operación *</label>
+            <select id="tx-type">
+              <option value="income">Ingreso (+)</option>
+              <option value="expense">Gasto (-)</option>
+              <option value="transfer">Transferencia / Abono (⇄)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="tx-date">Fecha *</label>
+            <input type="date" id="tx-date" required>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="tx-amount">Monto ($ COP) *</label>
+          <input type="number" id="tx-amount" step="0.01" min="0.01" placeholder="0.00" required>
+        </div>
+
+        <div id="tx-block-income" class="form-group">
+          <label for="tx-income-account">Cuenta donde ingresa el dinero *</label>
+          <select id="tx-income-account"></select>
+        </div>
+
+        <div id="tx-block-expense" class="hidden">
+          <div class="form-group">
+            <label for="tx-expense-source">¿Con qué medio pagas? *</label>
+            <select id="tx-expense-source"></select>
+          </div>
+
+          <div id="tx-card-installments-box" class="installment-box hidden">
+            <div class="grid-2-cols">
+              <div class="form-group">
+                <label for="tx-installments">Número de cuotas *</label>
+                <input type="number" id="tx-installments" min="1" max="120" step="1" value="1">
+              </div>
+              <div class="form-group">
+                <label for="tx-interest-rate">Interés mensual (%)</label>
+                <input type="number" id="tx-interest-rate" min="0" max="100" step="0.01" value="0">
+              </div>
+            </div>
+            <p id="tx-installment-preview" class="installment-preview">
+              Cuota estimada: $ 0,00
+            </p>
+          </div>
+        </div>
+
+        <div id="tx-block-transfer" class="hidden">
+          <div class="form-group">
+            <label for="tx-transfer-source">Cuenta de origen (de donde sale) *</label>
+            <select id="tx-transfer-source"></select>
+          </div>
+          <div class="form-group">
+            <label for="tx-transfer-target">Destino o deuda a abonar *</label>
+            <select id="tx-transfer-target"></select>
+          </div>
+          <label id="tx-loan-check-row" class="checkbox-row hidden">
+            <input type="checkbox" id="tx-count-installment" checked>
+            <span>Sumar como pago de 1 cuota mensual del crédito</span>
+          </label>
+        </div>
+
+        <div id="tx-block-category" class="grid-2-cols">
+          <div class="form-group">
+            <label for="tx-category">Categoría *</label>
+            <select id="tx-category"></select>
+          </div>
+          <div class="form-group">
+            <label for="tx-subcategory">Subcategoría</label>
+            <select id="tx-subcategory">
+              <option value="">General / Sin etiqueta</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="tx-note">Descripción o nota (opcional)</label>
+          <input type="text" id="tx-note" maxlength="160" placeholder="Ej. Pago proveedor o abono cuota mensual">
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" class="btn-secondary btn-cancel-modal">Cancelar</button>
+          <button type="submit" id="btn-submit-tx" class="btn-primary">Registrar Movimiento</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 6. BARRA DE NAVEGACIÓN TÁCTIL INFERIOR -->
+  <nav class="bottom-nav" aria-label="Navegación principal">
+    <button type="button" class="nav-item active" data-target="view-dashboard">
+      <span class="nav-icon">📊</span>
+      <span class="nav-label">Panel</span>
+    </button>
+    <button type="button" class="nav-item" data-target="view-products">
+      <span class="nav-icon">💳</span>
+      <span class="nav-label">Productos</span>
+    </button>
+    <button type="button" class="nav-item" data-target="view-transactions">
+      <span class="nav-icon">➕</span>
+      <span class="nav-label">Movimientos</span>
+    </button>
+    <button type="button" class="nav-item" data-target="view-reports">
+      <span class="nav-icon">📈</span>
+      <span class="nav-label">Reportes</span>
+    </button>
+    <button type="button" class="nav-item" data-target="view-settings">
+      <span class="nav-icon">⚙️</span>
+      <span class="nav-label">Ajustes</span>
+    </button>
+  </nav>
+
+  <!-- LIBRERÍAS EXTERNAS PROTEGIDAS POR CSP -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+  <!-- SCRIPTS PROPIOS v2.0 -->
+  <script src="./js/db.js?v=2.0"></script>
+  <script src="./js/finance.js?v=2.0"></script>
+  <script src="./js/ui.js?v=2.0"></script>
+  <script src="./js/backup.js?v=2.0"></script>
+  <script src="./js/app.js?v=2.0"></script>
+</body>
+</html>
